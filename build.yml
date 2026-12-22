@@ -1,0 +1,78 @@
+name: Build Glizzarine Harmonizer (Windows)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  # 1) the plugin itself - this is what you download (Artifacts: GlizzarineHarmonizer-Windows)
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -A x64
+
+      - name: Build plugin
+        run: cmake --build build --config Release --parallel --target GlizzarineHarmonizer_VST3 GlizzarineHarmonizer_Standalone
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: GlizzarineHarmonizer-Windows
+          path: |
+            build/GlizzarineHarmonizer_artefacts/Release/VST3/
+            build/GlizzarineHarmonizer_artefacts/Release/Standalone/
+
+  # 2) the dev tests with the Windows compiler - separate job, never blocks the plugin download
+  tests:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -A x64 -DGLZH_TESTS=ON
+
+      - name: Build tests
+        run: cmake --build build --config Release --parallel --target qa fuzz bounce glide uiclick screenshots
+
+      - name: Test - engine V2 (glide, voicing, humanize, consonants, low latency)
+        if: always()
+        run: build/dev-tests/Release/glide.exe
+
+      - name: Test - QA (every knob, presets, MIDI out, sample rates, block sizes)
+        if: always()
+        run: build/dev-tests/Release/qa.exe
+
+      - name: Test - UI (every tab and control clickable, no crash while clicking)
+        if: always()
+        run: build/dev-tests/Release/uiclick.exe
+
+      - name: Screenshots of every page (download them under Artifacts: GlizzarineHarmonizer-Screenshots)
+        if: always()
+        run: build/dev-tests/Release/screenshots.exe
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GlizzarineHarmonizer-Screenshots
+          path: |
+            tab_*.png
+            dialog_save.png
+          if-no-files-found: ignore
+
+      - name: Test - export (fast bounce, huge blocks, sample-rate changes)
+        if: always()
+        run: build/dev-tests/Release/bounce.exe 60
+
+      - name: Test - fuzz (random MIDI / parameters / blocks, 3 seeds)
+        if: always()
+        run: |
+          build/dev-tests/Release/fuzz.exe 120 1; if ($LASTEXITCODE) { exit 1 }
+          build/dev-tests/Release/fuzz.exe 120 2; if ($LASTEXITCODE) { exit 1 }
+          build/dev-tests/Release/fuzz.exe 120 3; if ($LASTEXITCODE) { exit 1 }
