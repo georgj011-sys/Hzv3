@@ -52,7 +52,7 @@ jobs:
         if: always()
         run: build/dev-tests/Release/uiclick.exe
 
- - name: Screenshots of every page
+      - name: Screenshots of every page
         if: always()
         run: build/dev-tests/Release/screenshots.exe
 
